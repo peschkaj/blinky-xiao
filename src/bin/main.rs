@@ -33,6 +33,9 @@ fn main() -> ! {
     let peripherals = esp_hal::init(config);
 
     let mut led = Output::new(peripherals.GPIO21, Level::Low, OutputConfig::default());
+    // D0 on the XIAO ESP32-S3 is GPIO1; high switches the COB board's MOSFET on.
+    let mut strip = Output::new(peripherals.GPIO1, Level::Low, OutputConfig::default());
+    
     // esp_hal::delay is unstable in esp-hal 1.3; busy-wait on the stable clock instead.
     let delay_millis = |ms| {
         let start = Instant::now();
@@ -44,10 +47,16 @@ fn main() -> ! {
     loop {
         info!("Hello, now I sleep");
         delay_millis(500);
-        
-        info!("Blinking LED");
+
+        info!("blink LED");
+        // blink the light because we know that's going to work now...
         led.toggle();
-        delay_millis(500);
+
+        // If the LED is on, the strip should be off
+        info!("flash strip");
+        strip.toggle();
+
+        delay_millis(500);       
     }
 
     // for inspiration have a look at the examples at https://github.com/esp-rs/esp-hal/tree/esp-hal-v1.3.0/examples
