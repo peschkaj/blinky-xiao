@@ -7,6 +7,7 @@
 )]
 #![deny(clippy::large_stack_frames)]
 
+
 use esp_backtrace as _;
 use esp_hal::clock::CpuClock;
 use esp_hal::gpio::{Input, InputConfig, Level, Output, OutputConfig};
@@ -32,8 +33,11 @@ fn main() -> ! {
     let config = esp_hal::Config::default().with_cpu_clock(CpuClock::max());
     let peripherals = esp_hal::init(config);
 
-    // D0 on the XIAO ESP32-S3 is GPIO1; high switches the COB board's MOSFET on.
-    let mut strip = Output::new(peripherals.GPIO1, Level::Low, OutputConfig::default());
+    // D0/D1 on the XIAO ESP32-S3 are GPIO1/GPIO2; high switches the COB board's MOSFET on.
+    let mut strips = [
+        Output::new(peripherals.GPIO1, Level::Low, OutputConfig::default()),
+        Output::new(peripherals.GPIO2, Level::Low, OutputConfig::default()),
+    ];
 
     // esp_hal::delay is unstable in esp-hal 1.3; busy-wait on the stable clock instead.
     let delay_millis = |ms| {
@@ -48,11 +52,14 @@ fn main() -> ! {
     let mut last = Level::Low;
     loop {
         let level = touch.level();
-        if level != last {
-            info!("touch: {}", if level == Level::High { "pressed" } else { "released" });
-            strip.set_level(level);
-            last = level;
+        // Toggle on press only, so one tap = one switch, however long the finger stays.
+        if level == Level::High && last == Level::Low {
+            for strip in &mut strips {
+                strip.toggle();
+            }
+            info!("lamp {}", if strips[0].is_set_high() { "on" } else { "off" });
         }
+        last = level;
         delay_millis(20);
     }
 
