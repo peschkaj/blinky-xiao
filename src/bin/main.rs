@@ -9,7 +9,7 @@
 
 use esp_backtrace as _;
 use esp_hal::clock::CpuClock;
-use esp_hal::gpio::{Level, Output, OutputConfig};
+use esp_hal::gpio::{Input, InputConfig, Level, Output, OutputConfig};
 use esp_hal::main;
 use esp_hal::time::{Duration, Instant};
 use log::info;
@@ -32,31 +32,28 @@ fn main() -> ! {
     let config = esp_hal::Config::default().with_cpu_clock(CpuClock::max());
     let peripherals = esp_hal::init(config);
 
-    let mut led = Output::new(peripherals.GPIO21, Level::Low, OutputConfig::default());
     // D0 on the XIAO ESP32-S3 is GPIO1; high switches the COB board's MOSFET on.
     let mut strip = Output::new(peripherals.GPIO1, Level::Low, OutputConfig::default());
-    
+
     // esp_hal::delay is unstable in esp-hal 1.3; busy-wait on the stable clock instead.
     let delay_millis = |ms| {
         let start = Instant::now();
         while start.elapsed() < Duration::from_millis(ms) {}
     };
 
-    info!("hello?");
-    
+    // The TTP223-B outputs high while touched. On the Grove I2C port its signal
+    // wire lands on SCL: D5, GPIO6.
+    let touch = Input::new(peripherals.GPIO6, InputConfig::default());
+
+    let mut last = Level::Low;
     loop {
-        info!("Hello, now I sleep");
-        delay_millis(500);
-
-        info!("blink LED");
-        // blink the light because we know that's going to work now...
-        led.toggle();
-
-        // If the LED is on, the strip should be off
-        info!("flash strip");
-        strip.toggle();
-
-        delay_millis(500);       
+        let level = touch.level();
+        if level != last {
+            info!("touch: {}", if level == Level::High { "pressed" } else { "released" });
+            strip.set_level(level);
+            last = level;
+        }
+        delay_millis(20);
     }
 
     // for inspiration have a look at the examples at https://github.com/esp-rs/esp-hal/tree/esp-hal-v1.3.0/examples
